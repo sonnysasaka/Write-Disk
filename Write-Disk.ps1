@@ -1,6 +1,6 @@
 <#PSScriptInfo
 
-.VERSION 1.0.1
+.VERSION 1.0.2
 
 .GUID 530d799e-70a6-4c03-905e-d316933c9e60
 
@@ -180,6 +180,27 @@ if ($confirm -ne 'YES') {
 
 # Clean the disk
 Write-Host ""
+Write-Host "Removing existing partitions to prevent auto-mount..."
+
+# Step 1: Remove all partitions to dismount volumes
+$partitions = Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue
+foreach ($partition in $partitions) {
+    if ($partition.DriveLetter) {
+        Write-Host "  Removing partition with drive letter $($partition.DriveLetter):..."
+    } else {
+        Write-Host "  Removing partition $($partition.PartitionNumber)..."
+    }
+
+    try {
+        Remove-Partition -DiskNumber $DiskNumber -PartitionNumber $partition.PartitionNumber -Confirm:$false -ErrorAction Stop
+    } catch {
+        Write-Warning "Could not remove partition: $_"
+    }
+}
+
+# Wait for Windows to process partition removal
+Start-Sleep -Milliseconds 500
+
 Write-Host "Cleaning disk $DiskNumber..."
 
 try {
@@ -189,7 +210,8 @@ try {
     Write-Warning "Continuing anyway..."
 }
 
-Start-Sleep -Seconds 1
+# Wait for system to recognize disk changes before writing
+Start-Sleep -Milliseconds 500
 
 Write-Host ""
 Write-Host "Writing image..."
